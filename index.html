@@ -29,24 +29,28 @@ const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
 function cell(x,ref,body,type){return x.replace(new RegExp('<c r="'+ref+'"( s="\\d+")?(?: t="\\w+")?(?:/>|>.*?</c>)'),(m,s)=>'<c r="'+ref+'"'+(s||'')+(type?' t="'+type+'"':'')+'>'+body+'</c>')}
 const str=(x,ref,t)=>cell(x,ref,'<is><t xml:space="preserve">'+esc(t)+'</t></is>','inlineStr');
 const num=(x,ref,v,f)=>cell(x,ref,(f?'<f>'+esc(f)+'</f>':'')+'<v>'+v+'</v>');
-function paginate(items){const pages=[];CATS.forEach((c,ci)=>{const list=items.filter(i=>i.cat===ci);let i=0,prev=null,p=0;
- while(i<list.length){const rows=list.slice(i,i+(prev?31:32));i+=rows.length;p++;
-  const pg={c,name:c[2]+' '+p,rows,prev,last:i>=list.length};pg.total=r2((prev?prev.total:0)+rows.reduce((s,r)=>s+r2(r.q*r.p),0));pages.push(pg);prev=pg}});return pages}
+function paginate(items){return CATS.map((c,ci)=>{const rows=items.filter(i=>i.cat===ci);return{c,name:c[0],rows,total:r2(rows.reduce((s,r)=>s+r2(r.q*r.p),0))}}).filter(p=>p.rows.length)}
+function grow(x,N){
+ const i=x.indexOf('<row r="42"'),j=x.indexOf('</sheetData>');
+ x=x.slice(0,i)+x.slice(i,j).replace(/ r="([A-E]?)(\d+)"/g,(a,c,n)=>' r="'+c+(+n+N)+'"')+x.slice(j);
+ x=x.replace(/<row r="41"[\s\S]*?<\/row>/,m=>{let o='';for(let k=0;k<N;k++)o+=m.replace(/r="([A-E]?)41"/g,(a,c)=>'r="'+c+(41+k)+'"');return o+m.replace(/r="([A-E]?)41"/g,(a,c)=>'r="'+c+(41+N)+'"')});
+ return x.replace(/(<dimension ref="A1:[A-Z]+)(\d+)/,(a,p,n)=>p+(+n+N))}
 async function build(JSZip,b64,empresa,pg){
- const z=await JSZip.loadAsync(b64,{base64:true}),get=p=>z.file(p).async('string'),on=[pg.c[1][0],pg.last?1035:1030];
+ const z=await JSZip.loadAsync(b64,{base64:true}),get=p=>z.file(p).async('string'),on=[pg.c[1][0],1035],N=Math.max(0,pg.rows.length-32),T=42+N;
  const S='xl/worksheets/sheet1.xml',V='xl/drawings/vmlDrawing1.vml';
- let x=str(await get(S),'A1','Empresa: '+empresa),row=10;
- if(pg.prev){x=str(x,'B10','Transporte');x=num(x,'D10',pg.prev.total);row=11}
+ let x=str(await get(S),'A1','Empresa: '+empresa),row=10;if(N)x=grow(x,N);
  pg.rows.forEach(r=>{x=num(x,'A'+row,r.q);x=str(x,'B'+row,r.desc);x=num(x,'C'+row,r.p);x=num(x,'D'+row,r2(r.q*r.p),'ROUND(A'+row+'*C'+row+',2)');row++});
- x=num(x,'D42',pg.total,'SUM(D10:D41)');z.file(S,x);
+ x=num(x,'D'+T,pg.total,'SUM(D10:D'+(T-1)+')');
+ x=x.replace(/<xdr:row>(\d+)/g,(m,r)=>'<xdr:row>'+(+r>=40?+r+N:+r));z.file(S,x);
+ const D='xl/drawings/drawing1.xml';z.file(D,(await get(D)).replace(/<xdr:row>(\d+)/g,(m,r)=>'<xdr:row>'+(+r>=40?+r+N:+r)));
+ const W='xl/workbook.xml';z.file(W,(await get(W)).replace(/<definedNames>[\s\S]*<\/definedNames>/,'<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">INVENTÁRIO!$A$1:$E$'+(43+N)+'</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">INVENTÁRIO!$9:$9</definedName></definedNames>'));
  const rels=await get('xl/worksheets/_rels/sheet1.xml.rels');
  for(const t of rels.match(/<Relationship [^>]*>/g)){const f=t.match(/ctrlProp\d\.xml/);if(!f)continue;
   const id=t.match(/Id="(\w+)"/)[1],sid=+x.match(new RegExp('shapeId="(\\d+)" r:id="'+id+'"'))[1],path='xl/ctrlProps/'+f[0];
   let cp=(await get(path)).replace(/ checked="\w+"/,'');if(on.includes(sid))cp=cp.replace('objectType="CheckBox"','objectType="CheckBox" checked="Checked"');z.file(path,cp)}
  const v=(await get(V)).replace(/<v:shape [\s\S]*?<\/v:shape>/g,s=>{const id=+((s.match(/_x0000_s(\d+)/)||[])[1]);
   s=s.replace(/\s*<x:Checked>.*?<\/x:Checked>/,'');return on.includes(id)?s.replace('</x:ClientData>','<x:Checked>1</x:Checked></x:ClientData>'):s});
- z.file(V,v);return z}
-
+ z.file(V,v.replace(/(<x:Anchor>\s*)([^<]+)/g,(m,p,s)=>{const q=s.split(',').map(Number);if(q[2]>=40){q[2]+=N;q[6]+=N}return p+q.join(', ')}));return z}
 const $=id=>document.getElementById(id),eur=n=>n.toLocaleString('pt-PT',{style:'currency',currency:'EUR'});
 let items=[],edit=null;
 try{const s=JSON.parse(localStorage.getItem('inv2026'));if(s){items=s.items||[];$('emp').value=s.emp==='Achadapão'?'Frescos da Horta':s.emp}}catch(e){}
