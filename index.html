@@ -69,7 +69,7 @@ $('emp').onchange=save;
 const dl=Promise.resolve({save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}});
 function files(){const box=$('exp');box.textContent='';paginate(items).forEach(pg=>{const b=el('button','Descarregar Excel: '+pg.name);
  b.onclick=async()=>{try{const d=await dl;if(!d){$('msg').textContent='Não é possível descarregar nesta vista.';return}
-  const z=await build(JSZip,TPL,$('emp').value,pg);await d.save({filename:'Mapa Inventario - '+pg.name+'.xlsx',data:await z.generateAsync({type:'blob',compression:'DEFLATE'})})}
+  const z=await build(JSZip,TPL,$('emp').value,pg);await d.save({filename:'Mapa Inventario - '+pg.name+'.xlsx',data:await z.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})})}
   catch(e){b.textContent='Falhou, tentar novamente: '+pg.name}};box.append(b)})}
 render();
 </script>
